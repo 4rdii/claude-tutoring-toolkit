@@ -12,6 +12,7 @@ out/
 *.mp4
 *.pdf
 !examples/*.pdf
+!examples/*.mp4
 
 # Temp / OS
 .DS_Store

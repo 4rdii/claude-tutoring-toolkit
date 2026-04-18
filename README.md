@@ -74,6 +74,11 @@ python3 tools/anim_example.py --backend piper
 python3 tools/anim_example.py --voice en-GB-SoniaNeural
 ```
 
+**See the output:** [`examples/binary-search.mp4`](examples/binary-search.mp4)
+ships a pre-rendered copy (~55 s, 870 KB, 720p, narrated with
+`en-US-AndrewNeural`). Watch it locally or on GitHub's blob viewer to see
+what the engine produces before you invest time authoring your own.
+
 Author your own: copy `anim_example.py`, rewrite the `SCENES` list with
 (narration text, frame renderer) pairs, run.
 
