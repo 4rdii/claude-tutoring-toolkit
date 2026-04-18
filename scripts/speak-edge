@@ -1,0 +1,76 @@
+#!/bin/bash
+# Edge-TTS wrapper — speak text aloud via Microsoft neural voices.
+#
+# Usage:
+#   speak-edge "text to say"          # text as argument(s)
+#   echo "text" | speak-edge          # text from stdin
+#   VOICE=en-GB-RyanNeural speak-edge "..."
+#
+# Resolves a Python interpreter that has `edge-tts` installed, in this order:
+#   1. $EDGE_TTS_PYTHON            (explicit override)
+#   2. ./.venv/bin/python          (project venv in cwd)
+#   3. $HOME/.venv/bin/python      (home venv)
+#   4. system `python3`            (if edge-tts is globally installed)
+#
+# Requires ffplay (usually shipped with ffmpeg) on $PATH for playback.
+
+set -euo pipefail
+
+VOICE="${VOICE:-en-US-AndrewNeural}"
+TMP_MP3="$(mktemp -t edge-speak.XXXXXX.mp3)"
+trap 'rm -f "$TMP_MP3"' EXIT
+
+resolve_python() {
+    local candidates=(
+        "${EDGE_TTS_PYTHON:-}"
+        "$PWD/.venv/bin/python"
+        "$HOME/.venv/bin/python"
+        "$(command -v python3 || true)"
+    )
+    for py in "${candidates[@]}"; do
+        [ -z "$py" ] && continue
+        [ -x "$py" ] || continue
+        if "$py" -c "import edge_tts" 2>/dev/null; then
+            echo "$py"
+            return 0
+        fi
+    done
+    return 1
+}
+
+PY="$(resolve_python)" || {
+    cat >&2 <<EOF
+speak-edge: could not find a python interpreter with edge-tts installed.
+
+Install it in a venv:
+    python3 -m venv .venv
+    .venv/bin/pip install edge-tts
+
+Or set EDGE_TTS_PYTHON to point at a python with edge-tts:
+    EDGE_TTS_PYTHON=/path/to/python speak-edge "..."
+EOF
+    exit 1
+}
+
+command -v ffplay >/dev/null || {
+    echo "speak-edge: ffplay not found. Install ffmpeg." >&2
+    exit 1
+}
+
+# Collect input
+if [ $# -gt 0 ]; then
+    TEXT="$*"
+else
+    TEXT="$(cat)"
+fi
+
+# Synthesize → mp3
+"$PY" - "$VOICE" "$TMP_MP3" "$TEXT" <<'PYEOF'
+import asyncio, sys, edge_tts
+async def main(voice, out_path, text):
+    await edge_tts.Communicate(text, voice).save(out_path)
+asyncio.run(main(sys.argv[1], sys.argv[2], sys.argv[3]))
+PYEOF
+
+# Play (silent, auto-exit)
+ffplay -nodisp -autoexit -loglevel quiet "$TMP_MP3"

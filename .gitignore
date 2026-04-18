@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Build output (animations, rendered PDFs)
+out/
+*.mp4
+*.pdf
+!examples/*.pdf
+
+# Temp / OS
+.DS_Store
+*.tmp
+*.html
+!examples/*.html
