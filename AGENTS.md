@@ -9,10 +9,12 @@ applies here too — read both if the distinction matters.
 A toolkit that turns AI-tutored lesson drafts into polished artifacts:
 
 - `tools/session_to_pdf.py` — markdown → dark-mode PDF with math and SVG
+- `tools/session_to_podcast.py` — markdown → two-voice MP3 podcast + `.cue` chapters
 - `tools/anim_engine.py` — a Python/Pillow/ffmpeg animation engine with TTS
 - `scripts/speak-edge` — Bash wrapper to speak text via Edge TTS
 
-Three independent tools, glued by a shared dark visual theme.
+Four independent tools, glued by a shared dark visual theme (for the visual
+artifacts) and a shared `fix_pronunciation()` layer (for the spoken ones).
 
 ## Before you make changes
 

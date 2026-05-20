@@ -9,6 +9,7 @@ A small, opinionated toolkit for turning AI-assisted tutoring sessions into
 polished learning artifacts:
 
 - **Dark-mode PDFs** from markdown with LaTeX math and inline SVG diagrams
+- **Two-voice MP3 podcasts** of the same session, with `.cue` chapter sheets
 - **Narrated MP4 animations** via TTS (Edge neural or local Piper) + Pillow + ffmpeg
 - **A speak-aloud CLI** for ad-hoc voice output
 
@@ -17,13 +18,15 @@ library/template they clone.
 
 ## Architecture (5-minute orientation)
 
-Three tools, independent, glued by a shared dark visual theme.
+Four tools, independent, glued by a shared dark visual theme and a shared
+pronunciation-fix layer.
 
 ```
-tools/session_to_pdf.py    MD file → HTML (MathJax, inline SVG) → Chromium print-to-pdf
-tools/anim_engine.py       Scene[] → piper/edge-tts WAV per scene → Pillow frames → ffmpeg mux
-tools/anim_example.py      Reference driver that imports anim_engine
-scripts/speak-edge         Thin Bash wrapper: text → edge-tts → ffplay
+tools/session_to_pdf.py      MD file → HTML (MathJax, inline SVG) → Chromium print-to-pdf
+tools/session_to_podcast.py  MD file → block parse → edge-tts per segment → ffmpeg concat → MP3 + .cue
+tools/anim_engine.py         Scene[] → piper/edge-tts WAV per scene → Pillow frames → ffmpeg mux
+tools/anim_example.py        Reference driver that imports anim_engine
+scripts/speak-edge           Thin Bash wrapper: text → edge-tts → ffplay
 ```
 
 ### The markdown → PDF pipeline (`session_to_pdf.py`)
@@ -35,6 +38,34 @@ scripts/speak-edge         Thin Bash wrapper: text → edge-tts → ffplay
 - Wraps the generated HTML in a dark CSS template with `@page { margin: 0 }`
   so Chromium produces edge-to-edge dark pages (no white border).
 - Invokes `chromium --headless=new --print-to-pdf=...`.
+
+### The markdown → MP3 podcast pipeline (`session_to_podcast.py`)
+
+Mirrors the PDF pipeline's input contract — same markdown file in, audio
+out instead of paper.
+
+1. Parses the markdown into typed blocks (heading, paragraph, list,
+   blockquote, etc.). Code blocks, SVG fenced blocks, tables, and inline
+   / display math are **dropped** for speech (they're noise out loud).
+   Links keep their text and drop the URL.
+2. Builds a "script" — a list of `(voice, text)` segments. Default
+   two-voice format: a **host voice** (`DEFAULT_HOST_VOICE`) reads
+   section headings as chapter transitions; an **expert voice**
+   (`DEFAULT_EXPERT_VOICE`) reads the body. `--single` collapses to one
+   voice for a straight read.
+3. Synthesizes each segment to MP3 via `edge_tts.Communicate.save()`.
+4. Concatenates segments with ffmpeg's concat demuxer into the final
+   `out/podcast-<slug>.mp3`. Emits a sibling `out/podcast-<slug>.cue`
+   chapter sheet with timestamps for each section header.
+
+Same pronunciation pass as the animation engine — segments pre-flight
+through `fix_pronunciation()` so acronyms read letter-by-letter. Add
+ad-hoc rules via repeatable `--pronounce KEY="K E Y"` without editing
+the global dict.
+
+Voices are any edge-tts neural voice; override with `--host-voice` /
+`--expert-voice`. The host/expert split makes a typical 30-minute
+session noticeably easier to follow than a single-voice read.
 
 ### The animation pipeline (`anim_engine.py`)
 
@@ -72,12 +103,17 @@ Users of this toolkit typically want Claude to:
 3. **Generate a PDF whenever a session's MD changes** (`python3
    tools/session_to_pdf.py sessions/NN-...md`). The PDF is the canonical
    viewing artifact; the MD is the source of truth.
-4. **Reach for animations sparingly.** Build one when motion carries meaning
+4. **Optionally generate a podcast** when the user wants to consume the
+   session on the go (`python3 tools/session_to_podcast.py
+   sessions/NN-...md`). Two-voice MP3 + chapter sheet; same MD source.
+   Suggest it for long-form theory sessions, not short snippets.
+5. **Reach for animations sparingly.** Build one when motion carries meaning
    that a frozen diagram can't — a price evolving, a value propagating
    through a pipeline, an algorithm stepping through state. Copy
    `tools/anim_example.py`, rewrite `SCENES`, run.
-5. **Extend `PRONUNCIATION_FIXES`** when a new domain term enters the
-   narration — otherwise TTS will say "us-dc" instead of "U S D C".
+6. **Extend `PRONUNCIATION_FIXES`** when a new domain term enters the
+   narration — otherwise TTS will say "us-dc" instead of "U S D C". The
+   same dict is shared between `anim_engine.py` and `session_to_podcast.py`.
 
 ## Working in this repo
 
@@ -107,7 +143,7 @@ Users of this toolkit typically want Claude to:
 
 ## When not to build more
 
-This toolkit is deliberately small. It does three things, well enough. If a
+This toolkit is deliberately small. It does four things, well enough. If a
 feature request pushes towards "a general-purpose document pipeline" or "a
 full animation framework" — that's a different project. Redirect to Manim,
 Remotion, Quarto, etc.
