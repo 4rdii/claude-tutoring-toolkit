@@ -1,14 +1,17 @@
 # claude-tutoring-toolkit
 
 A small set of tools for turning LLM-assisted tutoring (Claude, GPT, local models, anything)
-into polished learning artifacts: **dark-mode PDFs with math and diagrams**, and
-**short narrated animations** with synthetic voice. Built while learning Uniswap
-v3/v4 internals with Claude Code, then genericized.
+into polished learning artifacts: **dark-mode PDFs with math and diagrams**,
+**two-voice MP3 podcasts** of the same material, and **short narrated animations**
+with synthetic voice. Built while learning Uniswap v3/v4 internals with Claude
+Code, then genericized.
 
 Use it when you want your AI tutor to produce:
 
 - A **markdown session file** for each lesson (editable, diffable, grep-able).
 - A **PDF companion** with rendered LaTeX math and inline SVG diagrams.
+- An **MP3 podcast** of the same lesson — two-voice (host + expert) by
+  default, single-voice on request, with a `.cue` chapter sheet.
 - An **occasional MP4** for concepts that benefit from motion (an algorithm
   stepping through its state, a value evolving over time, a pipeline moving
   data through stages).
@@ -22,6 +25,7 @@ No framework lock-in, no dependencies you can't replace, nothing cloud-hosted.
 ```
 tools/
   session_to_pdf.py      markdown → dark-mode PDF (MathJax + inline SVG + code blocks)
+  session_to_podcast.py  markdown → MP3 podcast (two-voice via edge-tts) + .cue chapters
   anim_engine.py         scenes → TTS → Pillow frames → MP4 (edge-tts default; piper fallback)
   anim_example.py        reference animation: "binary search explained"
 scripts/
@@ -60,6 +64,32 @@ The markdown can include:
 
 See `examples/example-session.md` for a compact sample.
 
+### Render a session markdown to an MP3 podcast
+
+```bash
+# Default: two-voice (Aria host + Andrew expert), with .cue chapter sheet
+python3 tools/session_to_podcast.py path/to/session.md
+# → out/podcast-<slug>.mp3
+# → out/podcast-<slug>.cue
+
+# Single-voice straight read
+python3 tools/session_to_podcast.py path/to/session.md --single
+
+# Override voices (any edge-tts neural voice)
+python3 tools/session_to_podcast.py path/to/session.md \
+    --host-voice en-US-JennyNeural --expert-voice en-US-BrianNeural
+
+# Add domain-specific pronunciation rules
+python3 tools/session_to_podcast.py path/to/session.md \
+    --pronounce "OFI=O F I" --pronounce "LVR=L V R"
+```
+
+Code blocks, SVG, tables, and math are stripped from the spoken version
+(they're noise out loud) but kept in the PDF. Section headers become
+chapter markers in the `.cue` sheet — drop the MP3 + .cue together into a
+player that reads cue sheets (foobar2000, VLC with plugin) for jump
+navigation.
+
 ### Render a narrated animation to MP4
 
 ```bash
@@ -94,22 +124,25 @@ VOICE=en-US-BrianNeural scripts/speak-edge "Change voice via env var."
 
 ## How it fits together
 
-The three tools are independent — use any, skip any. What ties them is a
-**consistent dark visual theme** (VS Code-esque), so the PDF, the animation,
-and any spoken output from the same session feel like one artifact.
+The tools are independent — use any, skip any. What ties them is a
+**consistent dark visual theme** (VS Code-esque) for the visual artifacts,
+and a shared pronunciation-fix layer (`anim_engine.PRONUNCIATION_FIXES`)
+for the spoken artifacts.
 
 ```
-                 ┌──────────────────────┐
-your LLM chat →  │   session-05.md      │   ← editable, canonical, diffable
-                 │   (math, SVG, code)  │
-                 └──────────┬───────────┘
-                            │
-           session_to_pdf   │             anim_engine
-                            ▼
-                 ┌──────────────────────┐   ┌──────────────────────┐
-                 │   session-05.pdf     │   │   session-05.mp4     │
-                 │   (viewer-friendly)  │   │   (narrated, 30fps)  │
-                 └──────────────────────┘   └──────────────────────┘
+                          ┌──────────────────────┐
+your LLM chat →           │   session-05.md      │   ← editable, canonical, diffable
+                          │   (math, SVG, code)  │
+                          └──────────┬───────────┘
+                                     │
+       session_to_pdf  ┌─────────────┼─────────────┐  anim_engine
+                      ▼              ▼             ▼
+            ┌───────────────┐  ┌───────────────┐  ┌───────────────┐
+            │ session-05.pdf│  │ session-05.mp3│  │ session-05.mp4│
+            │ (viewer-     │  │ (podcast,    │  │ (narrated,    │
+            │  friendly)   │  │  two-voice)  │  │  30fps)       │
+            └───────────────┘  └───────────────┘  └───────────────┘
+                              session_to_podcast
 ```
 
 Each artifact ages independently. The `.md` is the source of truth.
